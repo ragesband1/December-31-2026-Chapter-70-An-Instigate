@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>An Instigate: Chapter 70 — 3D Investigation & Combat RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap');
+
+    :root {
+      --bg-noir: #090c12;
+      --panel: rgba(13, 18, 28, 0.84);
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --gold: #f59e0b;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-noir);
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none;
+    }
+
+    .font-display {
+      font-family: 'Cinzel', Georgia, serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .glass {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+    }
+
+    .btn-game {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(14, 116, 144, 0.45));
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn-game:hover { filter: brightness(1.14); transform: translateY(-1px); }
+    .btn-game:active { transform: translateY(1px) scale(0.98); }
+
+    .btn-danger {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.28), rgba(153, 27, 27, 0.52));
+      border: 1px solid rgba(248, 113, 113, 0.6);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(146, 64, 14, 0.52));
+      border: 1px solid rgba(251, 191, 36, 0.6);
+    }
+
+    #minimap {
+      width: 136px;
+      height: 136px;
+      border-radius: 9999px;
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      background: radial-gradient(circle, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.98));
+    }
+
+    /* Custom scrollbars for modals */
+    .scroll-thin::-webkit-scrollbar { width: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <!-- Main 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Player Stats -->
+    <div class="glass p-3 w-full sm:w-80 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="font-display text-sm tracking-wider text-sky-300">AN INSTIGATE: CH. 70</div>
+          <div class="text-xs text-slate-300">Vixon • <span id="hud-class" class="text-amber-300 font-semibold">Instigator</span> • Lv.<span id="hud-level" class="text-white font-bold">1</span>/100</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] text-slate-400">SCORE</div>
+          <div id="hud-score" class="text-sm font-bold text-emerald-300">0</div>
+        </div>
+      </div>
+
+      <!-- HP Bar -->
+      <div class="mt-2">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>HP</span>
+          <span id="hud-hp-text">150 / 150</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-emerald-400 transition-all duration-150" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- XP & Shockwave -->
+      <div class="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+        <div>
+          <div class="flex justify-between text-slate-400 mb-0.5"><span>XP</span><span id="hud-xp-text">0/100</span></div>
+          <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-xp-bar" class="h-full bg-sky-400 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-slate-400 mb-0.5"><span>SHOCKWAVE [SPACE]</span><span id="hud-sw-text">READY</span></div>
+          <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-sw-bar" class="h-full bg-amber-400 transition-all duration-100" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pride vs Humility -->
+      <div class="mt-2">
+        <div class="flex justify-between text-[10px] text-slate-400">
+          <span>HUMILITY (Safe)</span>
+          <span id="hud-pride-label">Balanced (50)</span>
+          <span>PRIDE (Risk/Dmg)</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-gradient-to-r from-cyan-500 via-slate-600 to-red-500 relative mt-0.5">
+          <div id="hud-pride-marker" class="w-2.5 h-3 -top-0.5 bg-white rounded-sm absolute -ml-1 shadow" style="left: 50%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Wave / Boss Status -->
+    <div class="glass px-4 py-2 text-center pointer-events-auto hidden md:block">
+      <div class="text-[11px] uppercase tracking-widest text-slate-400">Sector Escalation</div>
+      <div class="flex items-center justify-center gap-4 text-sm font-semibold">
+        <span>Level: <span id="hud-wave" class="text-sky-300">1</span>/100</span>
+        <span>Enemies: <span id="hud-enemies" class="text-rose-400">0</span></span>
+        <span>Endless: <span id="hud-endless" class="text-amber-300">OFF</span></span>
+      </div>
+      <div id="boss-bar-wrap" class="mt-1.5 w-64 hidden">
+        <div class="flex justify-between text-[10px] text-rose-300 font-semibold">
+          <span id="boss-name">DONG (BLADE MASTERMIND)</span>
+          <span id="boss-hp-text">100%</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-900 overflow-hidden border border-rose-500/40">
+          <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-red-700 to-amber-400" style="width: 100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mini-map & Quick Controls -->
+    <div class="flex items-start gap-2 pointer-events-auto">
+      <div class="glass p-2 flex flex-col items-center gap-1.5">
+        <canvas id="minimap" width="136" height="136"></canvas>
+        <div class="flex flex-wrap justify-center gap-1 max-w-[180px]">
+          <button id="btn-cam" class="btn-game px-2 py-1 rounded text-[11px] font-semibold">3rd/1st [V]</button>
+          <button id="btn-audio" class="btn-game px-2 py-1 rounded text-[11px] font-semibold">Audio: ON</button>
+          <button id="btn-voice" class="btn-game px-2 py-1 rounded text-[11px] font-semibold">Voice: DOOM</button>
+          <button id="btn-quests" class="btn-game px-2 py-1 rounded text-[11px] font-semibold">Quests [Q]</button>
+          <button id="btn-inv" class="btn-game px-2 py-1 rounded text-[11px] font-semibold">Gear/Tree [I]</button>
+          <button id="btn-scores" class="btn-gold px-2 py-1 rounded text-[11px] font-semibold">Scores</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast / Event Banner -->
+  <div id="toast" class="fixed top-36 left-1/2 -translate-x-1/2 z-30 glass px-4 py-2 text-xs sm:text-sm font-semibold text-amber-200 pointer-events-none opacity-0 transition-opacity duration-300"></div>
+
+  <!-- Bottom Controls & Weapon Bar -->
+  <footer class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 w-[95vw] max-w-2xl pointer-events-none">
+    <div class="glass px-3 py-1.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+      <button data-weapon="rifle" class="weapon-btn btn-game px-3 py-1.5 rounded text-xs font-semibold ring-2 ring-sky-300">[1] Armalite (Morgan)</button>
+      <button data-weapon="blade" class="weapon-btn btn-game px-3 py-1.5 rounded text-xs font-semibold">[2] Pride Blade (Dong)</button>
+      <button data-weapon="scanner" class="weapon-btn btn-game px-3 py-1.5 rounded text-xs font-semibold">[3] Evidence Scanner</button>
+      <button id="btn-shockwave" class="btn-gold px-3 py-1.5 rounded text-xs font-semibold">[SPACE] Shockwave</button>
+      <button id="btn-interact" class="btn-game px-3 py-1.5 rounded text-xs font-semibold">[E] Talk/Inspect</button>
+    </div>
+    <div class="text-[11px] text-slate-300/90 bg-slate-950/75 px-3 py-1 rounded-full border border-slate-700/60 text-center">
+      WASD Move • Mouse Click Attack • SPACE Shockwave • E Talk/Evidence • V Camera • Q Quests • I Gear & Skill Tree
+    </div>
+  </footer>
+
+  <!-- Boss / Level Escalation Dialog (Clicking outside keeps combat non-stop!) -->
+  <div id="boss-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/45 p-4">
+    <div id="boss-modal-card" class="glass max-w-md w-full p-5 border-amber-400/50 shadow-2xl">
+      <div class="text-xs uppercase tracking-widest text-amber-300 font-semibold">Boss Defeated • Escalation Protocol</div>
+      <h2 id="boss-modal-title" class="font-display text-xl text-white mt-1">Dong Has Fallen</h2>
+      <p id="boss-modal-body" class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
+        Defeating the boss spawned extra enemies! Choose Endless Mode or advance to the next level (up to Level 100). Clicking outside this box keeps combat non-stop.
+      </p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button id="btn-endless-mode" class="btn-gold flex-1 py-2.5 px-3 rounded text-xs sm:text-sm font-bold">Endless Mode (Non-Stop)</button>
+        <button id="btn-next-level" class="btn-game flex-1 py-2.5 px-3 rounded text-xs sm:text-sm font-bold">Next Level</button>
+        <button id="btn-close-boss-modal" class="btn-danger py-2.5 px-3 rounded text-xs sm:text-sm font-semibold">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialogue / NPC Box -->
+  <div id="dialogue-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/50 p-4">
+    <div class="glass max-w-lg w-full p-5 border-sky-400/40">
+      <div class="flex items-center justify-between">
+        <span id="dlg-speaker" class="font-display text-base text-sky-300">Sergeant Morgan</span>
+        <button id="dlg-close" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">ESC / Close</button>
+      </div>
+      <p id="dlg-text" class="text-sm text-slate-200 mt-3 leading-relaxed"></p>
+      <div id="dlg-choices" class="mt-4 flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Quests Modal -->
+  <div id="quests-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/60 p-4">
+    <div class="glass max-w-xl w-full p-5 max-h-[82vh] overflow-y-auto scroll-thin">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display text-lg text-sky-300">Main & Side Quests</h3>
+        <button class="close-panel text-xs px-2.5 py-1 rounded bg-slate-800">Close</button>
+      </div>
+      <div id="quest-list" class="space-y-2.5 text-sm"></div>
+      <div class="mt-4 p-3 rounded bg-slate-900/80 border border-slate-700/70 text-[11px] text-slate-300 leading-relaxed">
+        <strong class="text-amber-300">Pipeline Note:</strong> Full 52-blendshape mocap, true physically based Subsurface Scattering (SSS), and Unity/Unreal Humanoid IK rigs require a native engine pipeline. This browser build implements articulated Three.js rigs (Hips root, 3-segment spine, clavicle auto-lift, upper/forearm twist segments, knee/foot ground clamping), combat, quests, and persistent <code>localStorage</code> highscores.
+      </div>
+    </div>
+  </div>
+
+  <!-- Inventory & Skill Tree Modal -->
+  <div id="inv-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/60 p-4">
+    <div class="glass max-w-2xl w-full p-5 max-h-[82vh] overflow-y-auto scroll-thin">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display text-lg text-amber-300">Inventory, Classes & Skill Tree (SP: <span id="skill-points">0</span>)</h3>
+        <button class="close-panel text-xs px-2.5 py-1 rounded bg-slate-800">Close</button>
+      </div>
+      <div class="grid md:grid-cols-2 gap-4 text-xs">
+        <div class="p-3 rounded bg-slate-900/75 border border-slate-800">
+          <div class="font-semibold text-sky-300 mb-2">Class & Equipment</div>
+          <div class="flex flex-wrap gap-1.5 mb-3">
+            <button data-class="Instigator" class="class-btn btn-game px-2.5 py-1 rounded">Instigator</button>
+            <button data-class="Inspector" class="class-btn btn-game px-2.5 py-1 rounded">Inspector</button>
+            <button data-class="Vanguard" class="class-btn btn-game px-2.5 py-1 rounded">Vanguard</button>
+          </div>
+          <div id="inv-items" class="space-y-1.5"></div>
+        </div>
+        <div class="p-3 rounded bg-slate-900/75 border border-slate-800">
+          <div class="font-semibold text-amber-300 mb-2">Skill Tree Upgrades</div>
+          <div id="skill-tree" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Highscores Modal -->
+  <div id="scores-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/60 p-4">
+    <div class="glass max-w-md w-full p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display text-lg text-emerald-300">Persistent Highscores (localStorage)</h3>
+        <button class="close-panel text-xs px-2.5 py-1 rounded bg-slate-800">Close</button>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-2">Saved locally in real time and preserved across Level 100 resets.</p>
+      <div id="scores-list" class="space-y-1.5 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. PERSISTENT STORAGE & STATE
+      // =========================================================================
+      const STORAGE_KEY = 'an_instigate_ch70_highscores_v1';
+
+      function loadHighscores() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveHighscore(entry) {
+        try {
+          const list = loadHighscores();
+          list.push(entry);
+          list.sort((a, b) => b.score - a.score || b.level - a.level);
+          const trimmed = list.slice(0, 15);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+        } catch (_) {}
+      }
+
+      function syncRealtimeHighscore() {
+        try {
+          const list = loadHighscores();
+          const runId = state.runId;
+          const record = {
+            id: runId,
+            name: `Vixon (${state.playerClass})`,
+            score: Math.floor(state.score),
+            level: state.level,
+            bosses: state.bossesDefeated,
+            mode: state.endlessMode ? 'Endless' : 'Campaign',
+            date: new Date().toLocaleDateString()
+          };
+          const idx = list.findIndex((x) => x.id === runId);
+          if (idx >= 0) {
+            if (record.score >= list[idx].score) list[idx] = record;
+          } else {
+            list.push(record);
+          }
+          list.sort((a, b) => b.score - a.score);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 15)));
+        } catch (_) {}
+      }
+
+      const state = {
+        runId: 'run_' + Date.now(),
+        playerClass: 'Instigator',
+        weapon: 'rifle',
+        cameraMode: 'third', // 'third' | 'first'
+        level: 1,
+        maxLevel: 100,
+        xp: 0,
+        xpToNext: 100,
+        skillPoints: 1,
+        hp: 160,
+        maxHp: 160,
+        baseDamage: 24,
+        pride: 50, // 0 = pure humility, 100 = pure pride
+        score: 0,
+        bossesDefeated: 0,
+        endlessMode: false,
+        shockwaveCooldown: 0,
+        shockwaveMaxCooldown: 4.5,
+        attackCooldown: 0,
+        animTime: 0,
+        pausedForModal: false,
+        audioEnabled: true,
+        voiceMode: 'doom', // 'doom' | 'asian' | 'off'
+        skills: {
+          humbleArmor: 0,
+          prideEdge: 0,
+          shockAmp: 0,
+          vitality: 0
+        },
+        quests: [
+          { id: 'q1', title: 'Report to Sergeant Morgan', desc: 'Speak with Commander Morgan at the plaza.', done: false },
+          { id: 'q2', title: 'Question Saninchi Code', desc: 'Inspect the restaurant courtyard witness.', done: false },
+          { id: 'q3', title: 'Expose & Defeat Dong', desc: 'Eliminate Dong and survive boss escalation.', done: false },
+          { id: 'q4', title: 'Reach Level 100 Mastery', desc: 'Scale through waves/endless mode to Lv. 100.', done: false }
+        ]
+      };
+
+      // =========================================================================
+      // 2. AUDIO ENGINE (Web Audio API + SpeechSynthesis)
+      // =========================================================================
+      const AudioEngine = {
+        ctx: null,
+        musicTimer: null,
+        ensure() {
+          if (!this.ctx && state.audioEnabled) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        tone(freq, type, duration, gainVal, slideTo) {
+          if (!state.audioEnabled) return;
+          this.ensure();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+            gain.gain.setValueAtTime(gainVal, now);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+          } catch (_) {}
+        },
+        gunshot() {
+          this.tone(220, 'sawtooth', 0.11, 0.14, 48);
+          this.tone(920, 'square', 0.04, 0.05, 180);
+        },
+        blade() {
+          this.tone(680, 'triangle', 0.12, 0.1, 190);
+        },
+        scan() {
+          this.tone(880, 'sine', 0.18, 0.08, 1320);
+        },
+        shockwave() {
+          this.tone(150, 'sawtooth', 0.55, 0.22, 34);
+          this.tone(420, 'sine', 0.35, 0.12, 90);
+        },
+        footstep(surface) {
+          const base = surface === 'stairs' ? 145 : 105;
+          this.tone(base + Math.random() * 25, 'triangle', 0.05, 0.04, 45);
+        },
+        hit() {
+          this.tone(130, 'square', 0.08, 0.08, 55);
+        },
+        speak(line) {
+          if (!state.audioEnabled || state.voiceMode === 'off') return;
+          if (!('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(line);
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (state.voiceMode === 'doom') {
+              u.pitch = 0.55;
+              u.rate = 0.88;
+              const deep = voices.find((v) => /en/i.test(v.lang));
+              if (deep) u.voice = deep;
+            } else if (state.voiceMode === 'asian') {
+              u.pitch = 1.08;
+              u.rate = 0.96;
+              const asian = voices.find((v) => /(ja|zh|ko|fil|tl|en-SG|en-PH|en-IN)/i.test(v.lang));
+              if (asian) u.voice = asian;
+            }
+            u.volume = 0.72;
+            window.speechSynthesis.speak(u);
+          } catch (_) {}
+        },
+        startMusic() {
+          if (this.musicTimer) return;
+          let step = 0;
+          const notes = [65.41, 73.42, 77.78, 87.31, 61.74, 55.0];
+          this.musicTimer = setInterval(() => {
+            if (!state.audioEnabled || state.pausedForModal) return;
+            const n = notes[step % notes.length];
+            this.tone(n, 'sine', 0.75, 0.035, n * 0.98);
+            step++;
+          }, 900);
+        }
+      };
+
+      // =========================================================================
+      // 3. THREE.JS SCENE & ARTICULATED HUMANOID RIG
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090d16);
+      scene.fog = new THREE.FogExp2(0x090d16, 0.010);
+
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 220);
+
+      // Lighting (key, rim, SSS-like warm bounce, noir neon accents)
+      const hemi = new THREE.HemisphereLight(0x64748b, 0x1e1b4b, 0.95);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xe2e8f0, 1.5);
+      dirLight.position.set(28, 42, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(2048, 2048);
+      dirLight.shadow.bias = -0.0004;
+      dirLight.shadow.normalBias = 0.03;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 120;
+      const d = 48;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      const rimLight = new THREE.PointLight(0x38bdf8, 2.2, 42);
+      rimLight.position.set(-14, 7, -12);
+      scene.add(rimLight);
+
+      const restaurantGlow = new THREE.PointLight(0xf59e0b, 2.6, 36);
+      restaurantGlow.position.set(18, 6, -16);
+      scene.add(restaurantGlow);
+
+      // Terrain & World Geometry (Plaza, Restaurant Courtyard, Alleys, Elevated Platforms)
+      const colliders = [];
+      const platforms = [];
+
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x161d2b, roughness: 0.85, metalness: 0.15 });
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Plaza ring
+      const plaza = new THREE.Mesh(
+        new THREE.RingGeometry(0.1, 14, 36),
+        new THREE.MeshStandardMaterial({ color: 0x222d42, roughness: 0.7, metalness: 0.2 })
+      );
+      plaza.rotation.x = -Math.PI / 2;
+      plaza.position.y = 0.03;
+      plaza.receiveShadow = true;
+      scene.add(plaza);
+
+      function addBuilding(x, z, w, h, dBox, colorHex, accentHex) {
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.65, metalness: 0.25 });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, dBox), mat);
+        mesh.position.set(x, h / 2, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        if (accentHex) {
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(w + 0.18, 0.35, dBox + 0.18),
+            new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.45 })
+          );
+          trim.position.set(x, 3.2, z);
+          scene.add(trim);
+        }
+        colliders.push({ x, z, hw: w / 2 + 0.6, hd: dBox / 2 + 0.6 });
+      }
+
+      // Noir buildings & restaurant courtyard
+      addBuilding(20, -18, 13, 9, 11, 0x1e293b, 0xf59e0b); // Restaurant
+      addBuilding(-24, -16, 12, 14, 12, 0x172033, 0x38bdf8); // Inspection HQ
+      addBuilding(-22, 20, 14, 11, 10, 0x192234, 0x64748b); // Alley block
+      addBuilding(23, 21, 12, 13, 12, 0x1d2536, 0xef4444); // Syndicate block
+
+      // Elevated platforms / stairs
+      function addPlatform(x, z, w, h, dBox) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, dBox),
+          new THREE.MeshStandardMaterial({ color: 0x2a374d, roughness: 0.75, metalness: 0.2 })
+        );
+        mesh.position.set(x, h / 2, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        platforms.push({ x, z, hw: w / 2, hd: dBox / 2, topY: h });
+      }
+      addPlatform(0, -14, 9, 1.2, 6);
+      addPlatform(12, 4, 7, 1.0, 7);
+
+      // Articulated Humanoid Rig Builder (Hips root, Spine/UpperChest/Chest, Neck/Head/Jaw/Eyes,
+      // Clavicles, UpperArm/UpperArmTwist/ForearmTwist/LowerArm/Hand+fingers, UpperLeg/LowerLeg/Foot/Toes)
+      function createHumanoidRig(opts) {
+        const suitMat = new THREE.MeshStandardMaterial({ color: opts.suitColor || 0x1f2937, roughness: 0.55, metalness: 0.25 });
+        const skinMat = new THREE.MeshStandardMaterial({
+          color: opts.skinColor || 0xd6a582,
+          roughness: 0.62,
+          metalness: 0.05,
+          emissive: opts.sssColor || 0x3b150c,
+          emissiveIntensity: 0.22
+        });
+        const accentMat = new THREE.MeshStandardMaterial({
+          color: opts.accentColor || 0x38bdf8,
+          emissive: opts.accentColor || 0x38bdf8,
+          emissiveIntensity: 0.35,
+          roughness: 0.35
+        });
+
+        const root = new THREE.Group();
+        const hips = new THREE.Group();
+        hips.position.y = 1.02;
+        root.add(hips);
+
+        const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.28), suitMat);
+        pelvisMesh.castShadow = true;
+        hips.add(pelvisMesh);
+
+        // Spine segments
+        const spine = new THREE.Group();
+        spine.position.y = 0.11;
+        hips.add(spine);
+        spine.add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.25), suitMat));
+
+        const chest = new THREE.Group();
+        chest.position.y = 0.18;
+        spine.add(chest);
+        const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.3), suitMat);
+        chestMesh.castShadow = true;
+        chest.add(chestMesh);
+
+        const upperChest = new THREE.Group();
+        upperChest.position.y = 0.2;
+        chest.add(upperChest);
+        upperChest.add(new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.18, 0.31), suitMat));
+
+        // Neck, Head, Jaw, Eyes
+        const neck = new THREE.Group();
+        neck.position.y = 0.12;
+        upperChest.add(neck);
+        neck.add(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 18), skinMat));
+
+        const head = new THREE.Group();
+        head.position.y = 0.16;
+        neck.add(head);
+        const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.27), skinMat);
+        cranium.castShadow = true;
+        head.add(cranium);
+
+        const jaw = new THREE.Group();
+        jaw.position.set(0, -0.09, 0.02);
+        head.add(jaw);
+        jaw.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.2), skinMat));
+
+        const eyeGeo = new THREE.BoxGeometry(0.045, 0.03, 0.03);
+        const leftEye = new THREE.Mesh(eyeGeo, accentMat);
+        leftEye.position.set(-0.065, 0.03, 0.135);
+        const rightEye = new THREE.Mesh(eyeGeo, accentMat);
+        rightEye.position.set(0.065, 0.03, 0.135);
+        head.add(leftEye, rightEye);
+
+        // Arms with Clavicle Auto-Lift + Twist bones + Fingers
+        function buildArm(side) {
+          const s = side === 'left' ? -1 : 1;
+          const clavicle = new THREE.Group();
+          clavicle.position.set(s * 0.22, 0.06, 0);
+          upperChest.add(clavicle);
+
+          const upperArm = new THREE.Group();
+          upperArm.position.set(s * 0.08, -0.02, 0);
+          clavicle.add(upperArm);
+
+          const upperTwist = new THREE.Group();
+          upperArm.add(upperTwist);
+          const uaMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.34, 0.13), suitMat);
+          uaMesh.position.y = -0.17;
+          uaMesh.castShadow = true;
+          upperTwist.add(uaMesh);
+
+          const lowerArm = new THREE.Group();
+          lowerArm.position.y = -0.34;
+          upperTwist.add(lowerArm);
+
+          const forearmTwist = new THREE.Group();
+          lowerArm.add(forearmTwist);
+          const laMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.31, 0.11), skinMat);
+          laMesh.position.y = -0.155;
+          laMesh.castShadow = true;
+          forearmTwist.add(laMesh);
+
+          const hand = new THREE.Group();
+          hand.position.y = -0.32;
+          forearmTwist.add(hand);
+          hand.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.07), skinMat));
+
+          // Simplified phalanges cluster
+          const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.05), skinMat);
+          fingers.position.set(0, -0.08, 0.01);
+          hand.add(fingers);
+
+          return { clavicle, upperArm, upperTwist, lowerArm, forearmTwist, hand };
+        }
+
+        const leftArm = buildArm('left');
+        const rightArm = buildArm('right');
+
+        // Legs with Knee hinge limits + Foot/Toes
+        function buildLeg(side) {
+          const s = side === 'left' ? -1 : 1;
+          const upperLeg = new THREE.Group();
+          upperLeg.position.set(s * 0.125, -0.08, 0);
+          hips.add(upperLeg);
+          const ulMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.44, 0.17), suitMat);
+          ulMesh.position.y = -0.22;
+          ulMesh.castShadow = true;
+          upperLeg.add(ulMesh);
+
+          const lowerLeg = new THREE.Group();
+          lowerLeg.position.y = -0.44;
+          upperLeg.add(lowerLeg);
+          const llMesh = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.42, 0.145), suitMat);
+          llMesh.position.y = -0.21;
+          llMesh.castShadow = true;
+          lowerLeg.add(llMesh);
+
+          const foot = new THREE.Group();
+          foot.position.y = -0.42;
+          lowerLeg.add(foot);
+          const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.08, 0.25), suitMat);
+          footMesh.position.set(0, -0.04, 0.05);
+          foot.add(footMesh);
+
+          const toes = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.09), accentMat);
+          toes.position.set(0, -0.055, 0.19);
+          foot.add(toes);
+
+          return { upperLeg, lowerLeg, foot };
+        }
+
+        const leftLeg = buildLeg('left');
+        const rightLeg = buildLeg('right');
+
+        // Weapon attachment on Vixon's right hand
+        let weaponMesh = null;
+        if (opts.isPlayer) {
+          weaponMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.07, 0.09, 0.62),
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 })
+          );
+          weaponMesh.position.set(0, -0.04, 0.24);
+          rightArm.hand.add(weaponMesh);
+        }
+
+        if (opts.hasBlade) {
+          const blade = new THREE.Mesh(
+            new THREE.BoxGeometry(0.04, 0.06, 0.72),
+            new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.6, metalness: 0.9 })
+          );
+          blade.position.set(0, -0.04, 0.34);
+          rightArm.hand.add(blade);
+        }
+
+        const scale = opts.scale || 1;
+        root.scale.setScalar(scale);
+
+        return {
+          root, hips, spine, chest, upperChest, neck, head, jaw,
+          leftArm, rightArm, leftLeg, rightLeg, weaponMesh
+        };
+      }
+
+      function animateRig(rig, t, speed, attackTimer, shockTimer) {
+        // Breathing idle + 3-segment spine bend
+        const breath = Math.sin(t * 2.8);
+        rig.hips.position.y = 1.02 + breath * 0.025;
+        rig.spine.rotation.x = 0.04 + breath * 0.02;
+        rig.chest.rotation.y = Math.sin(t * 1.4) * 0.04;
+        rig.upperChest.rotation.x = -breath * 0.025;
+
+        // Jaw subtle lip-sync / emotion
+        rig.jaw.rotation.x = Math.max(0, Math.sin(t * 6.5) * 0.08);
+
+        // Walk cycle
+        const stride = Math.min(1, speed / 7) * Math.sin(t * 9.5);
+        rig.leftLeg.upperLeg.rotation.x = stride * 0.72;
+        rig.leftLeg.lowerLeg.rotation.x = Math.max(0, -stride * 0.85); // hinge limit
+        rig.rightLeg.upperLeg.rotation.x = -stride * 0.72;
+        rig.rightLeg.lowerLeg.rotation.x = Math.max(0, stride * 0.85);
+
+        // Clavicle auto-lift + arm twist
+        const armLift = attackTimer > 0 ? -1.15 * Math.sin(attackTimer * 18) : -0.45;
+        rig.rightArm.clavicle.rotation.z = -0.18 + Math.max(0, armLift * 0.25);
+        rig.rightArm.upperArm.rotation.x = armLift - stride * 0.35;
+        rig.rightArm.upperTwist.rotation.y = stride * 0.25;
+        rig.rightArm.lowerArm.rotation.x = -0.45;
+
+        rig.leftArm.clavicle.rotation.z = 0.14;
+        rig.leftArm.upperArm.rotation.x = -0.35 + stride * 0.35;
+        rig.leftArm.lowerArm.rotation.x = -0.5;
+
+        if (shockTimer > 0) {
+          rig.leftArm.clavicle.rotation.z = 0.65;
+          rig.rightArm.clavicle.rotation.z = -0.65;
+          rig.hips.position.y = 0.84;
+        }
+      }
+
+      // Create Player Rig (Vixon)
+      const playerRig = createHumanoidRig({
+        suitColor: 0x1d4ed8,
+        skinColor: 0xd9a884,
+        accentColor: 0x38bdf8,
+        isPlayer: true
+      });
+      playerRig.root.position.set(0, 0, 8);
+      scene.add(playerRig.root);
+
+      // NPCs (Sergeant Morgan & Saninchi Code)
+      const npcs = [
+        {
+          id: 'morgan',
+          name: 'Sergeant Morgan (50)',
+          x: -5, z: 4,
+          rig: createHumanoidRig({ suitColor: 0x334155, skinColor: 0xc48f6a, accentColor: 0x22c55e }),
+          line: 'Humility with limits keeps an instigator alive. Pride without limits destroys you, Vixon. Use SPACE shockwave when overwhelmed.',
+          questId: 'q1'
+        },
+        {
+          id: 'saninchi',
+          name: 'Saninchi Code (Elder Witness)',
+          x: 11, z: -8,
+          rig: createHumanoidRig({ suitColor: 0x4b5563, skinColor: 0xd8b496, accentColor: 0xf59e0b }),
+          line: 'At midnight in the restaurant courtyard, Dong blamed the silhouette. Watch his blade—and do not let pride blind you.',
+          questId: 'q2'
+        }
+      ];
+      npcs.forEach((n) => {
+        n.rig.root.position.set(n.x, 0, n.z);
+        scene.add(n.rig.root);
+      });
+
+      // Enemies & Bosses
+      const enemies = [];
+      const projectiles = [];
+      const shockRings = [];
+
+      function spawnEnemy(isBoss, offsetPos) {
+        const lvlScale = 1 + (state.level - 1) * 0.22 + (state.endlessMode ? 0.45 : 0);
+        const rig = createHumanoidRig({
+          suitColor: isBoss ? 0x7f1d1d : 0x3f3f46,
+          skinColor: 0xc79574,
+          accentColor: isBoss ? 0xf59e0b : 0xef4444,
+          hasBlade: true,
+          scale: isBoss ? 1.38 : 1.0
+        });
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 16 + Math.random() * 14;
+        const x = offsetPos ? offsetPos.x + (Math.random() - 0.5) * 8 : Math.cos(angle) * dist;
+        const z = offsetPos ? offsetPos.z + (Math.random() - 0.5) * 8 : Math.sin(angle) * dist;
+        rig.root.position.set(x, 0, z);
+        scene.add(rig.root);
+
+        const maxHp = Math.round((isBoss ? 360 : 75) * lvlScale);
+        enemies.push({
+          isBoss,
+          name: isBoss ? `Dong (Boss Lv.${state.level})` : 'Syndicate Instigator',
+          rig,
+          hp: maxHp,
+          maxHp,
+          speed: isBoss ? 5.1 : 4.2,
+          damage: Math.round((isBoss ? 24 : 11) * lvlScale),
+          attackCd: 0,
+          animSeed: Math.random() * 100
+        });
+      }
+
+      function spawnWave(count, includeBoss) {
+        for (let i = 0; i < count; i++) spawnEnemy(false);
+        if (includeBoss) spawnEnemy(true);
+      }
+
+      // Initial Wave + Boss
+      spawnWave(5, true);
+
+      // =========================================================================
+      // 4. INPUT, CAMERA & COMBAT
+      // =========================================================================
+      const keys = {};
+      let yaw = 0;
+      let pitch = 0.22;
+      let playerAttackAnim = 0;
+      let playerShockAnim = 0;
+      let stepAccum = 0;
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          triggerShockwave();
+        } else if (e.code === 'KeyV') {
+          toggleCamera();
+        } else if (e.code === 'KeyE') {
+          interactNearest();
+        } else if (e.code === 'KeyQ') {
+          toggleModal('quests-modal');
+        } else if (e.code === 'KeyI') {
+          toggleModal('inv-modal');
+        } else if (e.code === 'Digit1') {
+          setWeapon('rifle');
+        } else if (e.code === 'Digit2') {
+          setWeapon('blade');
+        } else if (e.code === 'Digit3') {
+          setWeapon('scanner');
+        } else if (e.code === 'Escape') {
+          closeAllModals();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        AudioEngine.ensure();
+        performAttack();
+      });
+
+      let dragging = false;
+      let lastMouseX = 0;
+      let lastMouseY = 0;
+      canvas.addEventListener('mousedown', (e) => { dragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY; });
+      window.addEventListener('mouseup', () => { dragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        yaw -= dx * 0.006;
+        pitch = Math.max(-0.35, Math.min(0.85, pitch + dy * 0.004));
+      });
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+      }
+
+      function computeDamage() {
+        const prideMult = 0.75 + (state.pride / 100) * 0.7;
+        const classMult = state.playerClass === 'Instigator' ? 1.15 : state.playerClass === 'Vanguard' ? 1.25 : 1.05;
+        const skillMult = 1 + state.skills.prideEdge * 0.15;
+        const weaponMult = state.weapon === 'rifle' ? 1.15 : state.weapon === 'blade' ? 1.35 : 0.7;
+        return state.baseDamage * prideMult * classMult * skillMult * weaponMult;
+      }
+
+      function performAttack() {
+        if (state.attackCooldown > 0) return;
+        state.attackCooldown = state.weapon === 'rifle' ? 0.22 : 0.34;
+        playerAttackAnim = 0.35;
+
+        const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+        const origin = playerRig.root.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+
+        if (state.weapon === 'rifle') {
+          AudioEngine.gunshot();
+          const bolt = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 14, 10),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+          );
+          bolt.position.copy(origin).addScaledVector(dir, 0.9);
+          scene.add(bolt);
+          projectiles.push({ mesh: bolt, vel: dir.clone().multiplyScalar(36), dmg: computeDamage(), life: 1.2 });
+        } else if (state.weapon === 'blade') {
+          AudioEngine.blade();
+          state.pride = Math.min(100, state.pride + 3.5);
+          const dmg = computeDamage();
+          enemies.forEach((en) => {
+            const dist = en.rig.root.position.distanceTo(playerRig.root.position);
+            if (dist < 4.4) damageEnemy(en, dmg, dir.clone().multiplyScalar(6));
+          });
+        } else {
+          AudioEngine.scan();
+          state.pride = Math.max(0, state.pride - 4);
+          const dmg = computeDamage() * 0.8;
+          enemies.forEach((en) => {
+            const dist = en.rig.root.position.distanceTo(playerRig.root.position);
+            if (dist < 14) {
+              damageEnemy(en, dmg, new THREE.Vector3());
+              state.score += 15;
+            }
+          });
+          showToast('Evidence Scanned: Weaknesses exposed & Humility restored.');
+        }
+      }
+
+      function triggerShockwave() {
+        if (state.shockwaveCooldown > 0) return;
+        state.shockwaveCooldown = state.shockwaveMaxCooldown;
+        playerShockAnim = 0.55;
+        AudioEngine.shockwave();
+
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.6, 1.3, 36),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(playerRig.root.position.x, 0.25, playerRig.root.position.z);
+        scene.add(ring);
+        shockRings.push({ mesh: ring, radius: 1, maxRadius: 13 + state.skills.shockAmp * 2.5, life: 0.55 });
+
+        const dmg = computeDamage() * (2.6 + state.skills.shockAmp * 0.45);
+        enemies.forEach((en) => {
+          const toEn = en.rig.root.position.clone().sub(playerRig.root.position);
+          const dist = toEn.length();
+          if (dist < 13 + state.skills.shockAmp * 2.5) {
+            toEn.y = 0;
+            toEn.normalize();
+            damageEnemy(en, dmg, toEn.multiplyScalar(12));
+          }
+        });
+        showToast('SHOCKWAVE! Crowd knocked back & shattered.');
+      }
+
+      function damageEnemy(en, amount, knockback) {
+        en.hp -= amount;
+        en.rig.root.position.addScaledVector(knockback, 0.08);
+        AudioEngine.hit();
+
+        if (en.hp <= 0) {
+          const idx = enemies.indexOf(en);
+          if (idx >= 0) enemies.splice(idx, 1);
+          scene.remove(en.rig.root);
+
+          const xpGain = en.isBoss ? 140 : 35;
+          state.score += en.isBoss ? 1000 : 120;
+          gainXp(xpGain);
+          syncRealtimeHighscore();
+
+          if (en.isBoss) {
+            state.bossesDefeated++;
+            markQuestDone('q3');
+            AudioEngine.speak('Dong has fallen. Pride fractures, yet the syndicate multiplies.');
+            // Every boss kill spawns extra enemies!
+            spawnWave(5 + Math.min(8, Math.floor(state.level / 5)), false);
+            openBossModal();
+          } else if (enemies.length === 0) {
+            advanceLevel(false);
+          }
+        }
+      }
+
+      function gainXp(amount) {
+        state.xp += amount;
+        while (state.xp >= state.xpToNext) {
+          state.xp -= state.xpToNext;
+          state.xpToNext = Math.round(state.xpToNext * 1.18);
+          if (state.level < state.maxLevel) {
+            state.level++;
+            state.skillPoints++;
+            state.maxHp += 25 + state.skills.vitality * 15;
+            state.hp = state.maxHp;
+            state.baseDamage += 4;
+            showToast(`LEVEL UP! Lv.${state.level} — Max HP & Stats boosted!`);
+          } else {
+            // Level 100 completion -> preserve highscores, reset run
+            saveHighscore({
+              id: 'clear_' + Date.now(),
+              name: `Vixon Lv.100 Clear (${state.playerClass})`,
+              score: Math.floor(state.score) + 10000,
+              level: 100,
+              bosses: state.bossesDefeated,
+              mode: 'CLEARED',
+              date: new Date().toLocaleDateString()
+            });
+            resetRunForNewGame();
+            break;
+          }
+          if (state.level >= 100) markQuestDone('q4');
+        }
+      }
+
+      function resetRunForNewGame() {
+        state.runId = 'run_' + Date.now();
+        state.level = 1;
+        state.xp = 0;
+        state.xpToNext = 100;
+        state.maxHp = 160;
+        state.hp = 160;
+        state.score = 0;
+        state.endlessMode = false;
+        playerRig.root.position.set(0, 0, 8);
+        enemies.forEach((e) => scene.remove(e.rig.root));
+        enemies.length = 0;
+        spawnWave(5, true);
+        showToast('Level 100 Cleared! Highscores preserved — New Game started.');
+      }
+
+      function advanceLevel(enableEndless) {
+        if (enableEndless) state.endlessMode = true;
+        if (state.level < state.maxLevel) state.level++;
+        const count = 4 + Math.min(12, Math.floor(state.level / 3)) + (state.endlessMode ? 3 : 0);
+        const includeBoss = state.level % 2 === 0 || state.endlessMode;
+        spawnWave(count, includeBoss);
+        showToast(`Level ${state.level} ${state.endlessMode ? '(ENDLESS)' : ''} — Enemies & HP scaled!`);
+      }
+
+      function markQuestDone(id) {
+        const q = state.quests.find((x) => x.id === id);
+        if (q) q.done = true;
+      }
+
+      function interactNearest() {
+        for (const npc of npcs) {
+          const dist = playerRig.root.position.distanceTo(npc.rig.root.position);
+          if (dist < 5.5) {
+            markQuestDone(npc.questId);
+            AudioEngine.speak(npc.line);
+            openDialogue(npc.name, npc.line);
+            return;
+          }
+        }
+        showToast('Move closer to Sergeant Morgan or Saninchi Code to talk.');
+      }
+
+      // =========================================================================
+      // 5. MODALS, UI & CONTROLS
+      // =========================================================================
+      function toggleCamera() {
+        state.cameraMode = state.cameraMode === 'third' ? 'first' : 'third';
+        showToast(state.cameraMode === 'first' ? 'First-Person View' : 'Third-Person View');
+      }
+
+      function setWeapon(w) {
+        state.weapon = w;
+        document.querySelectorAll('.weapon-btn').forEach((btn) => {
+          btn.classList.toggle('ring-2', btn.dataset.weapon === w);
+          btn.classList.toggle('ring-sky-300', btn.dataset.weapon === w);
+        });
+      }
+
+      function openBossModal() {
+        const m = document.getElementById('boss-modal');
+        document.getElementById('boss-modal-title').textContent = `Boss Defeated — Level ${state.level}`;
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function closeBossModal() {
+        const m = document.getElementById('boss-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      // Clicking outside the boss dialog keeps combat non-stop!
+      document.getElementById('boss-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'boss-modal') closeBossModal();
+      });
+      document.getElementById('btn-close-boss-modal').addEventListener('click', closeBossModal);
+      document.getElementById('btn-endless-mode').addEventListener('click', () => {
+        closeBossModal();
+        advanceLevel(true);
+      });
+      document.getElementById('btn-next-level').addEventListener('click', () => {
+        closeBossModal();
+        advanceLevel(false);
+      });
+
+      function openDialogue(speaker, text) {
+        state.pausedForModal = true;
+        document.getElementById('dlg-speaker').textContent = speaker;
+        document.getElementById('dlg-text').textContent = text;
+        const choices = document.getElementById('dlg-choices');
+        choices.innerHTML = '';
+        const humbleBtn = document.createElement('button');
+        humbleBtn.className = 'btn-game px-3 py-1.5 rounded text-xs font-semibold';
+        humbleBtn.textContent = 'Choose Humility (-15 Pride, +25 HP)';
+        humbleBtn.onclick = () => {
+          state.pride = Math.max(0, state.pride - 15);
+          state.hp = Math.min(state.maxHp, state.hp + 25);
+          closeDialogue();
+        };
+        const prideBtn = document.createElement('button');
+        prideBtn.className = 'btn-danger px-3 py-1.5 rounded text-xs font-semibold';
+        prideBtn.textContent = 'Choose Pride (+18 Pride, +Damage)';
+        prideBtn.onclick = () => {
+          state.pride = Math.min(100, state.pride + 18);
+          closeDialogue();
+        };
+        choices.append(humbleBtn, prideBtn);
+        const m = document.getElementById('dialogue-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function closeDialogue() {
+        state.pausedForModal = false;
+        const m = document.getElementById('dialogue-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+      document.getElementById('dlg-close').addEventListener('click', closeDialogue);
+
+      function toggleModal(id) {
+        const el = document.getElementById(id);
+        const isOpen = !el.classList.contains('hidden');
+        closeAllModals();
+        if (!isOpen) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+          renderModalContent(id);
+        }
+      }
+
+      function closeAllModals() {
+        ['quests-modal', 'inv-modal', 'scores-modal', 'dialogue-modal'].forEach((id) => {
+          const el = document.getElementById(id);
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        });
+        state.pausedForModal = false;
+      }
+
+      document.querySelectorAll('.close-panel').forEach((b) => b.addEventListener('click', closeAllModals));
+      document.getElementById('btn-cam').addEventListener('click', toggleCamera);
+      document.getElementById('btn-quests').addEventListener('click', () => toggleModal('quests-modal'));
+      document.getElementById('btn-inv').addEventListener('click', () => toggleModal('inv-modal'));
+      document.getElementById('btn-scores').addEventListener('click', () => toggleModal('scores-modal'));
+      document.getElementById('btn-shockwave').addEventListener('click', triggerShockwave);
+      document.getElementById('btn-interact').addEventListener('click', interactNearest);
+      document.querySelectorAll('.weapon-btn').forEach((b) => b.addEventListener('click', () => setWeapon(b.dataset.weapon)));
+
+      document.getElementById('btn-audio').addEventListener('click', (e) => {
+        state.audioEnabled = !state.audioEnabled;
+        e.target.textContent = `Audio: ${state.audioEnabled ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('btn-voice').addEventListener('click', (e) => {
+        const order = ['doom', 'asian', 'off'];
+        state.voiceMode = order[(order.indexOf(state.voiceMode) + 1) % order.length];
+        e.target.textContent = `Voice: ${state.voiceMode.toUpperCase()}`;
+        AudioEngine.speak(state.voiceMode === 'asian' ? 'Inspection active. Keep your limits.' : 'Doomed is the pride of Dong.');
+      });
+
+      function renderModalContent(id) {
+        if (id === 'quests-modal') {
+          document.getElementById('quest-list').innerHTML = state.quests.map((q) => `
+            <div class="p-3 rounded bg-slate-900/80 border ${q.done ? 'border-emerald-500/40' : 'border-slate-700'}">
+              <div class="font-semibold ${q.done ? 'text-emerald-300' : 'text-sky-300'}">${q.done ? '✓ ' : '• '}${q.title}</div>
+              <div class="text-xs text-slate-300 mt-0.5">${q.desc}</div>
+            </div>
+          `).join('');
+        } else if (id === 'inv-modal') {
+          document.getElementById('skill-points').textContent = state.skillPoints;
+          document.getElementById('inv-items').innerHTML = `
+            <div class="p-2 rounded bg-slate-800/70">Morgan's Armalite (Ranged, balanced humility)</div>
+            <div class="p-2 rounded bg-slate-800/70">Dong's Pride Blade (Melee, +Pride / high burst)</div>
+            <div class="p-2 rounded bg-slate-800/70">Evidence Scanner (AoE scan, -Pride)</div>
+          `;
+          const defs = [
+            ['humbleArmor', 'Humble Armor (-Dmg Taken)'],
+            ['prideEdge', 'Pride Edge (+Weapon Dmg)'],
+            ['shockAmp', 'Shockwave Radius & Power'],
+            ['vitality', 'Vitality (+Max HP on Level)']
+          ];
+          document.getElementById('skill-tree').innerHTML = defs.map(([k, label]) => `
+            <div class="flex items-center justify-between p-2 rounded bg-slate-800/70">
+              <span>${label} (Lv.${state.skills[k]})</span>
+              <button data-skill="${k}" class="skill-up btn-game px-2 py-0.5 rounded text-[11px]">+1</button>
+            </div>
+          `).join('');
+          document.querySelectorAll('.skill-up').forEach((btn) => {
+            btn.onclick = () => {
+              if (state.skillPoints <= 0) return;
+              state.skills[btn.dataset.skill]++;
+              state.skillPoints--;
+              renderModalContent('inv-modal');
+            };
+          });
+        } else if (id === 'scores-modal') {
+          const scores = loadHighscores();
+          document.getElementById('scores-list').innerHTML = scores.length
+            ? scores.map((s, i) => `
+              <div class="flex justify-between p-2 rounded bg-slate-900/80 border border-slate-800">
+                <span>#${i + 1} ${s.name} • Lv.${s.level} (${s.mode})</span>
+                <span class="text-emerald-300 font-bold">${s.score}</span>
+              </div>
+            `).join('')
+            : '<div class="text-slate-400">No highscores yet. Defeat enemies & bosses!</div>';
+        }
+      }
+
+      document.querySelectorAll('.class-btn').forEach((btn) => {
+        btn.onclick = () => {
+          state.playerClass = btn.dataset.class;
+          showToast(`Class switched to ${state.playerClass}`);
+        };
+      });
+
+      // =========================================================================
+      // 6. MINI-MAP & MAIN LOOP
+      // =========================================================================
+      const miniCanvas = document.getElementById('minimap');
+      const miniDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 3);
+      miniCanvas.width = 136 * miniDpr;
+      miniCanvas.height = 136 * miniDpr;
+      const miniCtx = miniCanvas.getContext('2d');
+      miniCtx.setTransform(miniDpr, 0, 0, miniDpr, 0, 0);
+
+      function drawMinimap() {
+        const w = 136, h = 136, cx = w / 2, cy = h / 2, scale = 2.1;
+        miniCtx.clearRect(0, 0, w, h);
+        miniCtx.strokeStyle = 'rgba(56,189,248,0.18)';
+        miniCtx.beginPath();
+        miniCtx.arc(cx, cy, 42, 0, Math.PI * 2);
+        miniCtx.stroke();
+
+        // NPCs
+        npcs.forEach((n) => {
+          miniCtx.fillStyle = '#22c55e';
+          miniCtx.beginPath();
+          miniCtx.arc(cx + n.x * scale, cy + n.z * scale, 3.5, 0, Math.PI * 2);
+          miniCtx.fill();
+        });
+
+        // Enemies & Bosses
+        enemies.forEach((e) => {
+          miniCtx.fillStyle = e.isBoss ? '#f59e0b' : '#ef4444';
+          miniCtx.beginPath();
+          miniCtx.arc(cx + e.rig.root.position.x * scale, cy + e.rig.root.position.z * scale, e.isBoss ? 5.5 : 3, 0, Math.PI * 2);
+          miniCtx.fill();
+        });
+
+        // Player
+        miniCtx.fillStyle = '#38bdf8';
+        miniCtx.beginPath();
+        miniCtx.arc(cx + playerRig.root.position.x * scale, cy + playerRig.root.position.z * scale, 4.5, 0, Math.PI * 2);
+        miniCtx.fill();
+      }
+
+      function updateHUD() {
+        document.getElementById('hud-class').textContent = state.playerClass;
+        document.getElementById('hud-level').textContent = state.level;
+        document.getElementById('hud-score').textContent = Math.floor(state.score);
+        document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.ceil(state.hp))} / ${state.maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+        document.getElementById('hud-xp-text').textContent = `${state.xp}/${state.xpToNext}`;
+        document.getElementById('hud-xp-bar').style.width = `${Math.min(100, (state.xp / state.xpToNext) * 100)}%`;
+
+        const swReady = state.shockwaveCooldown <= 0;
+        document.getElementById('hud-sw-text').textContent = swReady ? 'READY' : `${state.shockwaveCooldown.toFixed(1)}s`;
+        document.getElementById('hud-sw-bar').style.width = `${Math.max(0, (1 - state.shockwaveCooldown / state.shockwaveMaxCooldown) * 100)}%`;
+
+        document.getElementById('hud-pride-marker').style.left = `${state.pride}%`;
+        document.getElementById('hud-pride-label').textContent =
+          state.pride < 35 ? `Humble (${Math.round(state.pride)})` : state.pride > 65 ? `Proud (${Math.round(state.pride)})` : `Balanced (${Math.round(state.pride)})`;
+
+        document.getElementById('hud-wave').textContent = state.level;
+        document.getElementById('hud-enemies').textContent = enemies.length;
+        document.getElementById('hud-endless').textContent = state.endlessMode ? 'ON' : 'OFF';
+
+        const boss = enemies.find((e) => e.isBoss);
+        const bossWrap = document.getElementById('boss-bar-wrap');
+        if (boss) {
+          bossWrap.classList.remove('hidden');
+          document.getElementById('boss-name').textContent = boss.name;
+          const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
+          document.getElementById('boss-hp-text').textContent = `${Math.round(pct)}%`;
+          document.getElementById('boss-hp-bar').style.width = `${pct}%`;
+        } else {
+          bossWrap.classList.add('hidden');
+        }
+      }
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        state.animTime += dt;
+
+        if (state.attackCooldown > 0) state.attackCooldown -= dt;
+        if (state.shockwaveCooldown > 0) state.shockwaveCooldown -= dt;
+        if (playerAttackAnim > 0) playerAttackAnim -= dt;
+        if (playerShockAnim > 0) playerShockAnim -= dt;
+
+        // Player Movement (WASD / Arrows)
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3();
+        if (keys['KeyW'] || keys['ArrowUp']) move.add(forward);
+        if (keys['KeyS'] || keys['ArrowDown']) move.sub(forward);
+        if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+        if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
+
+        const speed = keys['ShiftLeft'] ? 10.5 : 7.2;
+        let moveSpeed = 0;
+        if (move.lengthSq() > 0.001) {
+          move.normalize();
+          moveSpeed = speed;
+          const nextX = THREE.MathUtils.clamp(playerRig.root.position.x + move.x * speed * dt, -56, 56);
+          const nextZ = THREE.MathUtils.clamp(playerRig.root.position.z + move.z * speed * dt, -56, 56);
+
+          let blocked = false;
+          for (const c of colliders) {
+            if (Math.abs(nextX - c.x) < c.hw && Math.abs(nextZ - c.z) < c.hd) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            playerRig.root.position.x = nextX;
+            playerRig.root.position.z = nextZ;
+          }
+          playerRig.root.rotation.y = Math.atan2(move.x, move.z);
+
+          stepAccum += speed * dt;
+          if (stepAccum > 3.6) {
+            stepAccum = 0;
+            AudioEngine.footstep('plaza');
+          }
+        }
+
+        // Ground / Platform IK-style height clamping
+        let targetY = 0;
+        for (const p of platforms) {
+          if (
+            Math.abs(playerRig.root.position.x - p.x) < p.hw &&
+            Math.abs(playerRig.root.position.z - p.z) < p.hd
+          ) {
+            targetY = Math.max(targetY, p.topY);
+          }
+        }
+        playerRig.root.position.y = THREE.MathUtils.lerp(playerRig.root.position.y, targetY, 0.25);
+
+        animateRig(playerRig, state.animTime, moveSpeed, playerAttackAnim, playerShockAnim);
+
+        // NPC idle animation
+        npcs.forEach((n, i) => animateRig(n.rig, state.animTime + i * 2, 0, 0, 0));
+
+        // Enemy AI (always runs non-stop, even if boss dialog is open)
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const en = enemies[i];
+          const toPlayer = playerRig.root.position.clone().sub(en.rig.root.position);
+          const dist = toPlayer.length();
+          if (dist > 1.8) {
+            toPlayer.y = 0;
+            toPlayer.normalize();
+            en.rig.root.position.addScaledVector(toPlayer, en.speed * dt);
+            en.rig.root.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+          } else {
+            en.attackCd -= dt;
+            if (en.attackCd <= 0) {
+              en.attackCd = en.isBoss ? 1.05 : 1.45;
+              const armorMult = Math.max(0.35, 1 - state.skills.humbleArmor * 0.1);
+              state.hp -= en.damage * armorMult;
+              AudioEngine.hit();
+              if (state.hp <= 0) {
+                saveHighscore({
+                  id: state.runId,
+                  name: `Vixon (${state.playerClass})`,
+                  score: Math.floor(state.score),
+                  level: state.level,
+                  bosses: state.bossesDefeated,
+                  mode: 'FALLEN',
+                  date: new Date().toLocaleDateString()
+                });
+                state.hp = state.maxHp;
+                playerRig.root.position.set(0, 0, 8);
+                showToast('Vixon fell to pride! Respawned at Plaza — Highscores kept.');
+              }
+            }
+          }
+          animateRig(en.rig, state.animTime + en.animSeed, dist > 1.8 ? en.speed : 0, 0, 0);
+        }
+
+        // Projectiles
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          p.mesh.position.addScaledVector(p.vel, dt);
+          p.life -= dt;
+          let hit = false;
+          for (const en of enemies) {
+            if (p.mesh.position.distanceTo(en.rig.root.position.clone().add(new THREE.Vector3(0, 1.2, 0))) < (en.isBoss ? 2.1 : 1.45)) {
+              damageEnemy(en, p.dmg, p.vel.clone().normalize().multiplyScalar(4));
+              hit = true;
+              break;
+            }
+          }
+          if (hit || p.life <= 0) {
+            scene.remove(p.mesh);
+            projectiles.splice(i, 1);
+          }
+        }
+
+        // Shockwave rings
+        for (let i = shockRings.length - 1; i >= 0; i--) {
+          const r = shockRings[i];
+          r.life -= dt;
+          const progress = 1 - Math.max(0, r.life / 0.55);
+          const s = 1 + progress * r.maxRadius;
+          r.mesh.scale.setScalar(s);
+          r.mesh.material.opacity = 1 - progress;
+          if (r.life <= 0) {
+            scene.remove(r.mesh);
+            shockRings.splice(i, 1);
+          }
+        }
+
+        // Camera positioning (Third-Person / First-Person)
+        if (state.cameraMode === 'first') {
+          const eye = playerRig.root.position.clone().add(new THREE.Vector3(0, 1.78, 0));
+          camera.position.copy(eye);
+          const look = eye.clone().add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)));
+          camera.lookAt(look);
+        } else {
+          const dist = 10.5;
+          const targetCam = new THREE.Vector3(
+            playerRig.root.position.x + Math.sin(yaw) * dist,
+            playerRig.root.position.y + 4.8 + pitch * 5.2,
+            playerRig.root.position.z + Math.cos(yaw) * dist
+          );
+          camera.position.lerp(targetCam, 0.14);
+          camera.lookAt(playerRig.root.position.x, playerRig.root.position.y + 1.4, playerRig.root.position.z);
+        }
+
+        updateHUD();
+        drawMinimap();
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      window.onload = function () {
+        AudioEngine.startMusic();
+        syncRealtimeHighscore();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
